@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Flappy Bird</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #2b3a55; display: flex;
+    align-items: center; justify-content: center; font-family: system-ui, sans-serif; }
+  canvas { background: #70c5ce; max-height: 100vh; max-width: 100vw;
+    touch-action: none; border-radius: 8px; }
+</style>
+</head>
+<body>
+<canvas id="game" width="400" height="600"></canvas>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+const W = canvas.width, H = canvas.height;
+
+const GRAVITY = 0.45, FLAP = -7.5;
+const PIPE_W = 60, GAP = 150, PIPE_SPEED = 2.5, PIPE_EVERY = 95;
+const GROUND = 70;
+
+let bird, pipes, score, frame, state; // state: "ready" | "play" | "over"
+let best = 0;
+try { best = Number(localStorage.getItem("flappyBest")) || 0; } catch (e) {}
+
+function reset() {
+  bird = { x: 90, y: H / 2, vy: 0, r: 14 };
+  pipes = [];
+  score = 0;
+  frame = 0;
+  state = "ready";
+}
+
+function flap() {
+  if (state === "ready") state = "play";
+  if (state === "play") bird.vy = FLAP;
+  else if (state === "over") reset();
+}
+
+function addPipe() {
+  const top = 60 + Math.random() * (H - GROUND - GAP - 120);
+  pipes.push({ x: W, top, passed: false });
+}
+
+function gameOver() {
+  state = "over";
+  if (score > best) {
+    best = score;
+    try { localStorage.setItem("flappyBest", best); } catch (e) {}
+  }
+}
+
+function update() {
+  if (state !== "play") return;
+  frame++;
+  bird.vy += GRAVITY;
+  bird.y += bird.vy;
+
+  if (frame % PIPE_EVERY === 1) addPipe();
+
+  for (const p of pipes) {
+    p.x -= PIPE_SPEED;
+    if (!p.passed && p.x + PIPE_W < bird.x) { p.passed = true; score++; }
+    // collision with pipe
+    const inX = bird.x + bird.r > p.x && bird.x - bird.r < p.x + PIPE_W;
+    const hitGap = bird.y - bird.r < p.top || bird.y + bird.r > p.top + GAP;
+    if (inX && hitGap) gameOver();
+  }
+  pipes = pipes.filter(p => p.x + PIPE_W > 0);
+
+  if (bird.y + bird.r > H - GROUND || bird.y - bird.r < 0) gameOver();
+}
+
+function drawPipe(x, y, h) {
+  ctx.fillStyle = "#5fb336";
+  ctx.fillRect(x, y, PIPE_W, h);
+  ctx.strokeStyle = "#3d7a1f";
+  ctx.lineWidth = 3;
+  ctx.strokeRect(x, y, PIPE_W, h);
+}
+
+function text(str, x, y, size, color = "#fff") {
+  ctx.font = `bold ${size}px system-ui, sans-serif`;
+  ctx.textAlign = "center";
+  ctx.lineWidth = 5;
+  ctx.strokeStyle = "#222";
+  ctx.strokeText(str, x, y);
+  ctx.fillStyle = color;
+  ctx.fillText(str, x, y);
+}
+
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+
+  for (const p of pipes) {
+    drawPipe(p.x, 0, p.top);
+    drawPipe(p.x, p.top + GAP, H - GROUND - (p.top + GAP));
+  }
+
+  // ground
+  ctx.fillStyle = "#ded895";
+  ctx.fillRect(0, H - GROUND, W, GROUND);
+  ctx.fillStyle = "#73bf2e";
+  ctx.fillRect(0, H - GROUND, W, 10);
+
+  // bird (tilts with speed)
+  ctx.save();
+  ctx.translate(bird.x, bird.y);
+  ctx.rotate(Math.max(-0.5, Math.min(1.2, bird.vy * 0.07)));
+  ctx.fillStyle = "#f7d51d";
+  ctx.beginPath(); ctx.arc(0, 0, bird.r, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = "#222"; ctx.lineWidth = 2; ctx.stroke();
+  ctx.fillStyle = "#fff";
+  ctx.beginPath(); ctx.arc(5, -4, 5, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#222";
+  ctx.beginPath(); ctx.arc(7, -4, 2, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#f2762e";
+  ctx.beginPath(); ctx.moveTo(10, 0); ctx.lineTo(22, 4); ctx.lineTo(10, 8); ctx.fill();
+  ctx.restore();
+
+  if (state === "play") text(score, W / 2, 80, 48);
+  if (state === "ready") {
+    text("Flappy Bird", W / 2, 200, 40);
+    text("Tap, click or press Space", W / 2, 260, 20);
+  }
+  if (state === "over") {
+    text("Game over", W / 2, 220, 44);
+    text("Score: " + score, W / 2, 275, 26);
+    text("Best: " + best, W / 2, 310, 26);
+    text("Tap or press Space to retry", W / 2, 360, 18);
+  }
+}
+
+function loop() { update(); draw(); requestAnimationFrame(loop); }
+
+window.addEventListener("keydown", e => {
+  if (e.code === "Space") { e.preventDefault(); flap(); }
+});
+canvas.addEventListener("pointerdown", e => { e.preventDefault(); flap(); });
+
+reset();
+loop();
+</script>
+</body>
+</html>
